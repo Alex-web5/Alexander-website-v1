@@ -1,5 +1,12 @@
 import gsap from "gsap";
-AOS.init({ startEvent: "preloader:done" });
+import "./cursor.js";
+AOS.init({ startEvent: "preloader:done", once: true, offset: 40 });
+// layout shifts (fonts, images, video) move sections after AOS measured them
+let aosTimer;
+const refreshAOS = () => { clearTimeout(aosTimer); aosTimer = setTimeout(() => AOS.refresh(), 120); };
+window.addEventListener("load", refreshAOS);
+document.fonts.ready.then(refreshAOS);
+new ResizeObserver(refreshAOS).observe(document.body);
 
 // navigation code section
 // ===== mobile menu =====
@@ -213,7 +220,7 @@ function initHoverPreview(preview, layers) {
 
   // Where the card wants to be: right of the cursor, flipped left near the edge, clamped vertically.
   const targetFor = () => {
-    const gap = 28, pad = 16;
+    const gap = 100, pad = 16;
     let x = pointer.x + gap;
     if (x + size.w > window.innerWidth - pad) x = pointer.x - gap - size.w;
     const y = Math.max(pad, Math.min(pointer.y - size.h / 2, window.innerHeight - size.h - pad));
@@ -249,6 +256,8 @@ function initHoverPreview(preview, layers) {
     }
 
     layers.forEach((img, id) => img.classList.toggle('is-active', id === row.dataset.preview));
+    const warm = () => layers.forEach((img) => { img.loading = 'eager'; img.decode?.().catch(() => {}); });
+      'requestIdleCallback' in window ? requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 1500);
     capIndex.textContent = row.dataset.index || '';
     capType.textContent = row.dataset.type || '';
 
@@ -406,14 +415,14 @@ function initNotifications() {
     { icon: '👋', label: 'PLAYER 5 JOINED', title: 'Welcome, traveller',
       text: 'You found the notification corner. A few fun facts about the dev.' },
 
-    { icon: '🎮', label: 'ACHIEVEMENT UNLOCKED', title: 'Professional bug hunter',
-      text: 'Alexander enjoys testing games. Breaking things on purpose is officially a hobby.' },
+    // { icon: '🎮', label: 'ACHIEVEMENT UNLOCKED', title: 'Professional bug hunter',
+    //   text: 'Alexander enjoys testing games. Breaking things on purpose is officially a hobby.' },
 
     { icon: '📖', label: 'NOW WRITING', title: 'PLOT ARMOR: Legend Of Mamoru',
       text: 'A story in progress. No spoilers yet, but the plot armor is holding up nicely.' },
 
-    { icon: '💬', label: 'NEW MESSAGE', title: 'Relationship status',
-      text: 'Single as F***, Committed to VS Code. It\u2019s complicated.' },
+    // { icon: '💬', label: 'NEW MESSAGE', title: 'Relationship status',
+    //   text: 'Single as F***, Committed to VS Code. It\u2019s complicated.' },
 
     // {
     //   icon: '🧊', label: 'BEYOND THE CODE', title: 'Gaming & 3D art enthusiast',
@@ -598,3 +607,52 @@ function initPreloader() {
   Promise.all([Promise.race([loaded, cap]), document.fonts.ready, introDone]).then(exit);
 }
 initPreloader();
+
+/* ---------- Certificate popup ---------- */
+{
+  const modal = document.getElementById('cert-modal');
+  const part = (name) => modal.querySelector(`[data-cert-${name}]`);
+  let closeTimer;
+
+  const openCert = (link) => {
+    const card = link.closest('article');
+    const title = card.querySelector('h3').textContent.trim();
+
+    part('issuer').textContent = link.dataset.issuer;
+    part('meta').textContent = link.dataset.meta;
+    part('title').textContent = title;
+    part('text').textContent = card.querySelector('h3 + p').textContent.trim();
+    part('chips').innerHTML = card.querySelector('h3 ~ div').innerHTML;
+    part('img').src = link.href;
+    part('img').alt = `${title} certificate`;
+    part('full').href = link.href;
+
+    clearTimeout(closeTimer);
+    if (!modal.open) modal.showModal();
+    modal.querySelector('.case-panel').scrollTop = 0;
+    document.documentElement.classList.add('modal-open');
+    requestAnimationFrame(() => modal.classList.add('is-open'));
+  };
+
+  const closeCert = () => {
+    modal.classList.remove('is-open');
+    closeTimer = setTimeout(() => modal.close(), 350);
+  };
+
+  document.querySelectorAll('[data-cert]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      // Ctrl/Cmd/Shift-click still opens the image in a new tab
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      openCert(link);
+    });
+  });
+
+  part('close').addEventListener('click', closeCert);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeCert(); });
+  modal.addEventListener('cancel', (e) => { e.preventDefault(); closeCert(); }); // Esc key
+  modal.addEventListener('close', () => {
+    modal.classList.remove('is-open');
+    document.documentElement.classList.remove('modal-open');
+  });
+}
